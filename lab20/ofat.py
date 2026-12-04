@@ -297,21 +297,21 @@ def commentary(rows: list[dict]) -> str:
         dp = r["delta_passes"]
         pp = dp / trials * 100.0
         share = (dp / gap_dp * 100.0) if gap_dp != 0 else 0.0
-        parts.append(f"{name} ({r['attribution']} = {dp:+d} passes / {pp:+.1f} pp, {share:.1f}% of gap)")
+        parts.append(f"{name} ({r['attribution']} = {dp:+d} passes / {pp:+.1f} pp, chiếm {share:.1f}% gap)")
         if abs(dp) > abs(best_dp) or best_name == "":
             best_name, best_dp = name, dp
 
     res_dp = res["delta_passes"]
     res_pp = res_dp / trials * 100.0
     return (
-        f"Across {trials} identical trials, Run 0 (Local) scores pass^1 = {r0['pass_1']:.4f} ({r0['passes']}/{trials}) "
-        f"and Run 3 (Ref) scores pass^1 = {r3['pass_1']:.4f} ({r3['passes']}/{trials}), giving a total gap of "
-        f"{gap_pp:+.1f} percentage points ({gap_dp:+d} passes). "
-        f"Factor attribution breaks down as: " + "; ".join(parts) + ". "
-        f"The largest contributor is {best_name} (|Δ| = {abs(best_dp)} passes, {abs(best_dp) / trials * 100.0:.1f} pp), "
-        f"so improving {best_name} is priority #1. "
-        f"The replication residual versus the GV reference ({ref['pass_1']:.4f}, {ref['passes']}/{ref['trials']}) "
-        f"is {res_dp:+d} passes ({res_pp:+.1f} pp)."
+        f"Trên {trials} trial giống nhau, Run 0 (Local) đạt pass^1 = {r0['pass_1']:.4f} ({r0['passes']}/{trials}) "
+        f"và Run 3 (Ref) đạt pass^1 = {r3['pass_1']:.4f} ({r3['passes']}/{trials}), tổng khoảng cách là "
+        f"{gap_pp:+.1f} điểm phần trăm ({gap_dp:+d} passes). "
+        f"Đóng góp theo từng tầng gồm: " + "; ".join(parts) + ". "
+        f"Tầng có tác động lớn nhất là {best_name} (|Δ| = {abs(best_dp)} passes, {abs(best_dp) / trials * 100.0:.1f} pp), "
+        f"nên cải thiện {best_name} là priority #1. "
+        f"Độ lệch tái lập so với GV reference ({ref['pass_1']:.4f}, {ref['passes']}/{ref['trials']}) "
+        f"là {res_dp:+d} passes ({res_pp:+.1f} pp)."
     )
 
 
