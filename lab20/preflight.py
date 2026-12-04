@@ -168,8 +168,45 @@ def verify_pilot(out_dir: str | Path, expected_tasks: int = 3) -> list[str]:
         (report the offending task_id/trial/attempt);
       * no record ended with an environment problem: status 'error' or termination_reason 'infra_error'.
     """
-    # TODO(Pre-flight 3 – pilot check): implement the pilot checks listed in the docstring
-    raise NotImplementedError("TODO(Pre-flight 3 – pilot check)")
+    results_path = Path(out_dir) / "results.jsonl"
+    if not results_path.is_file():
+        return [f"missing {results_path}"]
+    recs = read_jsonl(results_path)
+    problems = []
+    distinct_tasks = {r.get("task_id") for r in recs if isinstance(r.get("task_id"), str)}
+    if len(distinct_tasks) != expected_tasks:
+        problems.append(f"expected {expected_tasks} distinct task ids, got {len(distinct_tasks)}")
+
+    fresh = fresh_db_hash()
+    for r in recs:
+        ident = f"{r.get('task_id')}/trial={r.get('trial')}/attempt={r.get('attempt')}"
+        for field, typ in PILOT_REQUIRED.items():
+            if field not in r:
+                problems.append(f"{ident}: missing field '{field}'")
+            else:
+                val = r[field]
+                if isinstance(val, bool) or not isinstance(val, typ):
+                    problems.append(f"{ident}: field '{field}' has wrong type {type(val).__name__}")
+        if "status" in r and r["status"] not in {"pass", "fail", "error"}:
+            problems.append(f"{ident}: invalid status {r['status']!r}")
+        if isinstance(r.get("agent_tokens"), dict):
+            for k in ("input", "cached_input", "output"):
+                v = r["agent_tokens"].get(k)
+                if isinstance(v, bool) or not isinstance(v, int):
+                    problems.append(f"{ident}: agent_tokens.{k} missing or not int")
+        if isinstance(r.get("sim_tokens"), dict):
+            for k in ("input", "output"):
+                v = r["sim_tokens"].get(k)
+                if isinstance(v, bool) or not isinstance(v, int):
+                    problems.append(f"{ident}: sim_tokens.{k} missing or not int")
+        if "initial_db_hash" in r and r["initial_db_hash"] != fresh:
+            problems.append(f"{ident}: dirty initial_db_hash {r['initial_db_hash']}")
+        if r.get("status") == "error" or r.get("termination_reason") == "infra_error":
+            problems.append(
+                f"{ident}: environment error (status={r.get('status')!r}, "
+                f"termination_reason={r.get('termination_reason')!r})"
+            )
+    return problems
 
 
 def should_fallback(health_events: list[dict], spent_usd: float, budget_usd: float,
@@ -184,5 +221,26 @@ def should_fallback(health_events: list[dict], spent_usd: float, budget_usd: flo
     Return (decision, reason) where reason is a short English sentence that mentions the longest streak in
     minutes (1 decimal) or the budget figures.
     """
-    # TODO(Pre-flight 4 – fallback rule): decide whether to switch to BFCL multi-turn
-    raise NotImplementedError("TODO(Pre-flight 4 – fallback rule)")
+    ordered = sorted(health_events, key=lambda ev: datetime.fromisoformat(ev["ts"]))
+    longest_min = 0.0
+    streak_start: datetime | None = None
+    for ev in ordered:
+        ts = datetime.fromisoformat(ev["ts"])
+        if not ev["ok"]:
+            if streak_start is None:
+                streak_start = ts
+            longest_min = max(longest_min, (ts - streak_start).total_seconds() / 60.0)
+        else:
+            streak_start = None
+
+    if spent_usd > budget_usd:
+        return True, f"Spend ${spent_usd:.2f} exceeded budget ${budget_usd:.2f}; switch to BFCL multi-turn."
+    if longest_min > window_min:
+        return True, (
+            f"User-simulator API failed continuously for {longest_min:.1f} min "
+            f"(> {window_min:.1f} min); switch to BFCL multi-turn."
+        )
+    return False, (
+        f"Stay on tau2-bench-retail: longest simulator failure streak is {longest_min:.1f} min "
+        f"(<= {window_min:.1f} min) and spend ${spent_usd:.2f} <= ${budget_usd:.2f}."
+    )
